@@ -8,7 +8,6 @@ import (
 
 	"github.com/lefteriskaragiorgis-bit/golang/internal/config"
 	"github.com/lefteriskaragiorgis-bit/golang/internal/handler"
-	"github.com/lefteriskaragiorgis-bit/golang/internal/pokemon"
 	"github.com/lefteriskaragiorgis-bit/golang/internal/repository"
 	"github.com/lefteriskaragiorgis-bit/golang/internal/service"
 )
@@ -20,14 +19,9 @@ func main() {
 	}
 	defer db.Close()
 
-	detailCache := pokemon.NewCache[pokemon.Pokemon]()
-	listCache := pokemon.NewCache[[]pokemon.PokemonListItem]()
-	defer detailCache.Close()
-	defer listCache.Close()
-
 	templates := template.Must(template.ParseGlob("templates/*.html"))
 	repository := &repository.PokemonRepository{DB: db}
-	service := &service.PokemonService{Repository: repository, DetailCache: detailCache, ListCache: listCache}
+	service := &service.PokemonService{Repository: repository}
 
 	pokemonHandler := &handler.PokemonHandler{
 		Templates: templates,

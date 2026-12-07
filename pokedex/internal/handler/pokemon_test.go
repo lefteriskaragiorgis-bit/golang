@@ -29,9 +29,7 @@ func TestSearch(t *testing.T) {
 	))
 	defer server.Close()
 
-	detailCache := pokemon.NewCache[pokemon.Pokemon]()
-
-	service := &service.PokemonService{Repository: nil, DetailCache: detailCache, ListCache: nil}
+	service := &service.PokemonService{Repository: nil}
 
 	pokemonHandler := &PokemonHandler{
 		Service: service,
