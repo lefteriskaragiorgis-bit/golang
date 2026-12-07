@@ -2,14 +2,11 @@ package main
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"log"
-	"net"
-	"net/url"
 	"os"
 
-	_ "github.com/lib/pq"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lefteriskaragiorgis-bit/golang/internal/config"
 	"github.com/lefteriskaragiorgis-bit/golang/internal/migrate"
@@ -25,24 +22,13 @@ func main() {
 		log.Fatal(err)
 	}
 
-	dbURL := &url.URL{
-		Scheme: "postgres",
-		User:   url.UserPassword(cfg.DBUser, cfg.DBPassword),
-		Host:   net.JoinHostPort(cfg.DBHost, cfg.DBPort),
-		Path:   cfg.DBName,
-	}
-
-	query := dbURL.Query()
-	query.Set("sslmode", cfg.DBSSLMode)
-	dbURL.RawQuery = query.Encode()
-
-	db, err := sql.Open("postgres", dbURL.String())
+	db, err := pgxpool.New(context.Background(), cfg.DatabaseURL())
 	if err != nil {
 		log.Fatal(err)
 	}
 	defer db.Close()
 
-	if err := db.PingContext(context.Background()); err != nil {
+	if err := db.Ping(context.Background()); err != nil {
 		log.Fatal(err)
 	}
 

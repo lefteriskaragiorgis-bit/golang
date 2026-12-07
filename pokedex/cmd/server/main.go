@@ -1,11 +1,10 @@
 package main
 
 import (
+	"context"
 	"html/template"
 	"log"
 	"net/http"
-
-	_ "github.com/lib/pq"
 
 	"github.com/lefteriskaragiorgis-bit/golang/internal/config"
 	"github.com/lefteriskaragiorgis-bit/golang/internal/handler"
@@ -15,7 +14,7 @@ import (
 )
 
 func main() {
-	db, err := config.ConnectDB()
+	db, err := config.ConnectDB(context.Background())
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -45,5 +44,5 @@ func main() {
 
 	mux.HandleFunc("PUT /admin/pokemon", pokemonHandler.Update)
 
-	log.Fatal(http.ListenAndServe(":8080", mux))
+	log.Fatal(http.ListenAndServe(":8081", mux))
 }

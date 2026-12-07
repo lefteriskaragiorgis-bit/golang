@@ -2,14 +2,14 @@ package repository
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/lefteriskaragiorgis-bit/golang/internal/pokemon"
 )
 
 type PokemonRepository struct {
-	DB *sql.DB
+	DB *pgxpool.Pool
 }
 
 func (r *PokemonRepository) FindByID(
@@ -22,7 +22,7 @@ func (r *PokemonRepository) FindByID(
 	var statsJSON []byte
 	var spritesJSON []byte
 
-	err := r.DB.QueryRowContext(ctx, `
+	err := r.DB.QueryRow(ctx, `
         SELECT
             p.id,
             p.name,
@@ -129,7 +129,7 @@ func (r *PokemonRepository) List(
         LIMIT $1 OFFSET $2
     `
 
-	rows, err := r.DB.QueryContext(ctx, query, limit, offset)
+	rows, err := r.DB.Query(ctx, query, limit, offset)
 	if err != nil {
 		return nil, err
 	}
@@ -156,7 +156,7 @@ func (r *PokemonRepository) List(
 func (r *PokemonRepository) SearchPokemonByName(ctx context.Context, name string) (*pokemon.Pokemon, error) {
 	var pokemon pokemon.Pokemon
 
-	err := r.DB.QueryRowContext(ctx,
+	err := r.DB.QueryRow(ctx,
 		`SELECT id, name, height, weight
          FROM pokemon
          WHERE name = $1`,
@@ -176,7 +176,7 @@ func (r *PokemonRepository) SearchPokemonByName(ctx context.Context, name string
 }
 
 func (r *PokemonRepository) UpdatePokemon(ctx context.Context, p *pokemon.Pokemon) error {
-	_, err := r.DB.ExecContext(ctx,
+	_, err := r.DB.Exec(ctx,
 		`UPDATE pokemon
          SET description = $1
          WHERE id = $2`,

@@ -2,17 +2,20 @@ package migrate
 
 import (
 	"context"
-	"database/sql"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
 	"sort"
 	"strconv"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type MigrationRunner struct {
-	DB        *sql.DB
+	DB        *pgxpool.Pool
 	Directory string
 }
 
@@ -27,7 +30,7 @@ var migrationPattern = regexp.MustCompile(
 	`^([0-9]+)_(.+)\.(up|down)\.sql$`,
 )
 
-func NewMigrationRunner(db *sql.DB, directory string) *MigrationRunner {
+func NewMigrationRunner(db *pgxpool.Pool, directory string) *MigrationRunner {
 	return &MigrationRunner{
 		DB:        db,
 		Directory: directory,
@@ -73,11 +76,11 @@ func (r *MigrationRunner) Down(ctx context.Context) error {
 	}
 
 	var version int64
-	err := r.DB.QueryRowContext(ctx,
+	err := r.DB.QueryRow(ctx,
 		`SELECT version FROM schema_migrations ORDER BY version DESC LIMIT 1`,
 	).Scan(&version)
 
-	if err == sql.ErrNoRows {
+	if errors.Is(err, pgx.ErrNoRows) {
 		fmt.Println("No migrations to roll back.")
 		return nil
 	}
@@ -102,23 +105,23 @@ func (r *MigrationRunner) Down(ctx context.Context) error {
 		return fmt.Errorf("migration %d not found", version)
 	}
 
-	tx, err := r.DB.BeginTx(ctx, nil)
+	tx, err := r.DB.Begin(ctx)
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer tx.Rollback(ctx)
 
-	if _, err := tx.ExecContext(ctx, migration.Down); err != nil {
+	if _, err := tx.Exec(ctx, migration.Down); err != nil {
 		return fmt.Errorf("execute down migration %d: %w", version, err)
 	}
 
-	if _, err := tx.ExecContext(ctx,
+	if _, err := tx.Exec(ctx,
 		`DELETE FROM schema_migrations WHERE version = $1`, version,
 	); err != nil {
 		return fmt.Errorf("remove migration record: %w", err)
 	}
 
-	if err := tx.Commit(); err != nil {
+	if err := tx.Commit(ctx); err != nil {
 		return fmt.Errorf("commit rollback: %w", err)
 	}
 
@@ -129,7 +132,7 @@ func (r *MigrationRunner) Down(ctx context.Context) error {
 }
 
 func (r *MigrationRunner) createMigrationTable(ctx context.Context) error {
-	_, err := r.DB.ExecContext(ctx, `
+	_, err := r.DB.Exec(ctx, `
 		CREATE TABLE IF NOT EXISTS schema_migrations (
 			version BIGINT PRIMARY KEY,
 			name VARCHAR(255) NOT NULL,
@@ -144,7 +147,7 @@ func (r *MigrationRunner) createMigrationTable(ctx context.Context) error {
 }
 
 func (r *MigrationRunner) appliedVersions(ctx context.Context) (map[int64]bool, error) {
-	rows, err := r.DB.QueryContext(ctx,
+	rows, err := r.DB.Query(ctx,
 		`SELECT version FROM schema_migrations`,
 	)
 	if err != nil {
@@ -170,27 +173,27 @@ func (r *MigrationRunner) appliedVersions(ctx context.Context) (map[int64]bool, 
 }
 
 func (r *MigrationRunner) apply(ctx context.Context, migration Migration) error {
-	tx, err := r.DB.BeginTx(ctx, nil)
+	tx, err := r.DB.Begin(ctx)
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer tx.Rollback(ctx)
 
-	if _, err := tx.ExecContext(ctx, migration.Up); err != nil {
+	if _, err := tx.Exec(ctx, migration.Up); err != nil {
 		return fmt.Errorf(
 			"execute migration %d: %w",
 			migration.Version, err,
 		)
 	}
 
-	if _, err := tx.ExecContext(ctx,
+	if _, err := tx.Exec(ctx,
 		`INSERT INTO schema_migrations (version, name) VALUES ($1, $2)`,
 		migration.Version, migration.Name,
 	); err != nil {
 		return fmt.Errorf("record migration %d: %w", migration.Version, err)
 	}
 
-	if err := tx.Commit(); err != nil {
+	if err := tx.Commit(ctx); err != nil {
 		return fmt.Errorf("commit migration %d: %w", migration.Version, err)
 	}
 

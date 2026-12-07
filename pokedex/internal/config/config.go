@@ -2,12 +2,12 @@ package config
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"net"
 	"net/url"
 	"os"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/joho/godotenv"
 )
 
@@ -67,12 +67,8 @@ func getEnv(key, fallback string) string {
 	return fallback
 }
 
-func ConnectDB() (*sql.DB, error) {
-	cfg, err := Load()
-	if err != nil {
-		return nil, err
-	}
-
+// DatabaseURL builds the Postgres connection URL from the config.
+func (cfg *Config) DatabaseURL() string {
 	dbURL := &url.URL{
 		Scheme: "postgres",
 		User:   url.UserPassword(cfg.DBUser, cfg.DBPassword),
@@ -84,15 +80,25 @@ func ConnectDB() (*sql.DB, error) {
 	query.Set("sslmode", cfg.DBSSLMode)
 	dbURL.RawQuery = query.Encode()
 
-	db, err := sql.Open("postgres", dbURL.String())
+	return dbURL.String()
+}
+
+// ConnectDB opens a pgx connection pool and verifies connectivity.
+func ConnectDB(ctx context.Context) (*pgxpool.Pool, error) {
+	cfg, err := Load()
 	if err != nil {
 		return nil, err
 	}
 
-	if err := db.PingContext(context.Background()); err != nil {
-		db.Close()
+	pool, err := pgxpool.New(ctx, cfg.DatabaseURL())
+	if err != nil {
 		return nil, err
 	}
 
-	return db, nil
+	if err := pool.Ping(ctx); err != nil {
+		pool.Close()
+		return nil, err
+	}
+
+	return pool, nil
 }

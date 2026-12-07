@@ -2,20 +2,48 @@ package seeder
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"fmt"
 	"os"
 
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/lefteriskaragiorgis-bit/golang/internal/pokemon"
 )
 
+const (
+	pokemonSQL = `
+		INSERT INTO pokemon (id, name, height, weight)
+		VALUES ($1, $2, $3, $4)
+		ON CONFLICT (id) DO UPDATE
+		SET name = EXCLUDED.name,
+		    height = EXCLUDED.height,
+		    weight = EXCLUDED.weight,
+		    updated_at = NOW()`
+	typeSQL = `
+		INSERT INTO pokemon_types (pokemon_id, type_id, slot)
+		VALUES ($1, $2, $3)
+		ON CONFLICT DO NOTHING`
+	statSQL = `
+		INSERT INTO pokemon_stats (pokemon_id, stat_id, base_stat, effort)
+		VALUES ($1, $2, $3, $4)
+		ON CONFLICT (pokemon_id, stat_id) DO UPDATE
+		SET base_stat = EXCLUDED.base_stat,
+		    effort = EXCLUDED.effort`
+	spriteSQL = `
+		INSERT INTO pokemon_sprites (pokemon_id, official_artwork)
+		VALUES ($1, $2)
+		ON CONFLICT (pokemon_id) DO UPDATE
+		SET official_artwork = EXCLUDED.official_artwork`
+)
+
 type PokemonSeeder struct {
-	DB        *sql.DB
+	DB        *pgxpool.Pool
 	InputPath string
 }
 
-func NewPokemonSeeder(db *sql.DB) *PokemonSeeder {
+func NewPokemonSeeder(db *pgxpool.Pool) *PokemonSeeder {
 	return &PokemonSeeder{
 		DB: db,
 	}
@@ -28,62 +56,19 @@ func (p *PokemonSeeder) SeedPokemon(ctx context.Context, inputPath string) error
 		return err
 	}
 
-	tx, err := p.DB.BeginTx(ctx, nil)
+	tx, err := p.DB.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("begin tx: %w", err)
 	}
-	defer tx.Rollback() // no-op after a successful Commit
+	defer tx.Rollback(ctx) // no-op after a successful Commit
 
 	// description is intentionally left out: it is managed by admins via the CRUD endpoints.
-	pokemonStmt, err := tx.PrepareContext(ctx, `
-		INSERT INTO pokemon (id, name, height, weight)
-		VALUES ($1, $2, $3, $4)
-		ON CONFLICT (id) DO UPDATE
-		SET name = EXCLUDED.name,
-		    height = EXCLUDED.height,
-		    weight = EXCLUDED.weight,
-		    updated_at = NOW()`)
-	if err != nil {
-		return fmt.Errorf("prepare pokemon stmt: %w", err)
-	}
-	defer pokemonStmt.Close()
-
-	typeStmt, err := tx.PrepareContext(ctx, `
-		INSERT INTO pokemon_types (pokemon_id, type_id, slot)
-		VALUES ($1, $2, $3)
-		ON CONFLICT DO NOTHING`)
-	if err != nil {
-		return fmt.Errorf("prepare pokemon_types stmt: %w", err)
-	}
-	defer typeStmt.Close()
-
-	statStmt, err := tx.PrepareContext(ctx, `
-		INSERT INTO pokemon_stats (pokemon_id, stat_id, base_stat, effort)
-		VALUES ($1, $2, $3, $4)
-		ON CONFLICT (pokemon_id, stat_id) DO UPDATE
-		SET base_stat = EXCLUDED.base_stat,
-		    effort = EXCLUDED.effort`)
-	if err != nil {
-		return fmt.Errorf("prepare pokemon_stats stmt: %w", err)
-	}
-	defer statStmt.Close()
-
-	spriteStmt, err := tx.PrepareContext(ctx, `
-		INSERT INTO pokemon_sprites (pokemon_id, official_artwork)
-		VALUES ($1, $2)
-		ON CONFLICT (pokemon_id) DO UPDATE
-		SET official_artwork = EXCLUDED.official_artwork`)
-	if err != nil {
-		return fmt.Errorf("prepare pokemon_sprites stmt: %w", err)
-	}
-	defer spriteStmt.Close()
-
 	// Caches so each type/stat name is only resolved once.
 	typeIDs := make(map[string]int)
 	statIDs := make(map[string]int)
 
 	for _, pk := range pokemons {
-		if _, err := pokemonStmt.ExecContext(ctx, pk.ID, pk.Name, pk.Height, pk.Weight); err != nil {
+		if _, err := tx.Exec(ctx, pokemonSQL, pk.ID, pk.Name, pk.Height, pk.Weight); err != nil {
 			return fmt.Errorf("insert pokemon %q: %w", pk.Name, err)
 		}
 
@@ -92,7 +77,7 @@ func (p *PokemonSeeder) SeedPokemon(ctx context.Context, inputPath string) error
 			if err != nil {
 				return fmt.Errorf("resolve type %q for %q: %w", t.Type.Name, pk.Name, err)
 			}
-			if _, err := typeStmt.ExecContext(ctx, pk.ID, typeID, t.Slot); err != nil {
+			if _, err := tx.Exec(ctx, typeSQL, pk.ID, typeID, t.Slot); err != nil {
 				return fmt.Errorf("insert pokemon_type %q for %q: %w", t.Type.Name, pk.Name, err)
 			}
 		}
@@ -102,12 +87,12 @@ func (p *PokemonSeeder) SeedPokemon(ctx context.Context, inputPath string) error
 			if err != nil {
 				return fmt.Errorf("resolve stat %q for %q: %w", s.Stat.Name, pk.Name, err)
 			}
-			if _, err := statStmt.ExecContext(ctx, pk.ID, statID, s.BaseStat, s.Effort); err != nil {
+			if _, err := tx.Exec(ctx, statSQL, pk.ID, statID, s.BaseStat, s.Effort); err != nil {
 				return fmt.Errorf("insert pokemon_stat %q for %q: %w", s.Stat.Name, pk.Name, err)
 			}
 		}
 
-		if _, err := spriteStmt.ExecContext(ctx,
+		if _, err := tx.Exec(ctx, spriteSQL,
 			pk.ID,
 			nullIfEmpty(pk.Sprites.Other.OfficialArtwork.FrontDefault),
 		); err != nil {
@@ -115,7 +100,7 @@ func (p *PokemonSeeder) SeedPokemon(ctx context.Context, inputPath string) error
 		}
 	}
 
-	if err := tx.Commit(); err != nil {
+	if err := tx.Commit(ctx); err != nil {
 		return fmt.Errorf("commit: %w", err)
 	}
 	return nil
@@ -137,7 +122,7 @@ func (p *PokemonSeeder) loadPokemon() ([]pokemon.Pokemon, error) {
 
 // getOrCreateID returns the id for a name in a lookup table ("types" or "stats"),
 // inserting it when missing. The table argument is only ever a hardcoded constant.
-func getOrCreateID(ctx context.Context, tx *sql.Tx, cache map[string]int, table, name string) (int, error) {
+func getOrCreateID(ctx context.Context, tx pgx.Tx, cache map[string]int, table, name string) (int, error) {
 	if id, ok := cache[name]; ok {
 		return id, nil
 	}
@@ -148,7 +133,7 @@ func getOrCreateID(ctx context.Context, tx *sql.Tx, cache map[string]int, table,
 		ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name
 		RETURNING id`, table)
 
-	if err := tx.QueryRowContext(ctx, query, name).Scan(&id); err != nil {
+	if err := tx.QueryRow(ctx, query, name).Scan(&id); err != nil {
 		return 0, err
 	}
 
