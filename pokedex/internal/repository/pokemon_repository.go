@@ -3,7 +3,9 @@ package repository
 import (
 	"context"
 	"encoding/json"
+	"errors"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/lefteriskaragiorgis-bit/golang/internal/pokemon"
 )
@@ -93,6 +95,9 @@ func (r *PokemonRepository) FindByID(
 		&spritesJSON,
 	)
 
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, pokemon.ErrNotFound
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -153,26 +158,31 @@ func (r *PokemonRepository) List(
 	return pokemons, nil
 }
 
-func (r *PokemonRepository) SearchPokemonByName(ctx context.Context, name string) (*pokemon.Pokemon, error) {
-	var pokemon pokemon.Pokemon
+func (r *PokemonRepository) SearchPokemonByName(
+	ctx context.Context,
+	name string,
+) (*pokemon.PokemonListItem, error) {
+	var p pokemon.PokemonListItem
 
-	err := r.DB.QueryRow(ctx,
-		`SELECT id, name, height, weight
-         FROM pokemon
-         WHERE name = $1`,
-		name,
-	).Scan(
-		&pokemon.ID,
-		&pokemon.Name,
-		&pokemon.Height,
-		&pokemon.Weight,
-	)
+	err := r.DB.QueryRow(ctx, `
+        SELECT
+            p.id,
+            p.name,
+            COALESCE(ps.official_artwork, '') AS image_url
+        FROM pokemon p
+        LEFT JOIN pokemon_sprites ps
+            ON ps.pokemon_id = p.id
+        WHERE p.name = $1
+    `, name).Scan(&p.ID, &p.Name, &p.ImageURL)
 
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, pokemon.ErrNotFound
+	}
 	if err != nil {
 		return nil, err
 	}
 
-	return &pokemon, nil
+	return &p, nil
 }
 
 func (r *PokemonRepository) UpdatePokemon(ctx context.Context, p *pokemon.Pokemon) error {

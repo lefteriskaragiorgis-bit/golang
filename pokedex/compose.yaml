@@ -1,4 +1,3 @@
-
 services:
   postgres:
     image: postgres:18
@@ -12,6 +11,51 @@ services:
       - "${DB_PORT:-5432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  backend:
+    build:
+      context: .
+      additional_contexts:
+        certs: ./certs
+    container_name: pokedex-backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      # Inside the compose network the database is "postgres" on its default port.
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_NAME: ${DB_NAME}
+      DB_USER: ${DB_USER}
+      DB_PASSWORD: ${DB_PASSWORD}
+      DB_SSLMODE: disable
+    volumes:
+      - ./data:/app/data:ro
+    ports:
+      - "8081:8081"
+
+  frontend:
+    build:
+      context: ./frontend
+      additional_contexts:
+        certs: ./certs
+    container_name: pokedex-frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    environment:
+      API_URL: http://backend:8081
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    ports:
+      - "8082:5173"
 
 volumes:
   postgres_data:

@@ -1,0 +1,136 @@
+[
+  {
+    "id": 1,
+    "name": "bulbasaur",
+    "height": 7,
+    "weight": 69,
+    "types": [
+      {
+        "slot": 1,
+        "type": {
+          "name": "grass",
+          "url": ""
+        }
+      },
+      {
+        "slot": 2,
+        "type": {
+          "name": "poison",
+          "url": ""
+        }
+      }
+    ],
+    "stats": [
+      {
+        "base_stat": 45,
+        "effort": 0,
+        "stat": {
+          "name": "hp",
+          "url": ""
+        }
+      },
+      {
+        "base_stat": 49,
+        "effort": 0,
+        "stat": {
+          "name": "attack",
+          "url": ""
+        }
+      }
+    ],
+    "sprites": {
+      "other": {
+        "official-artwork": {
+          "front_default": "https://img.test/1.png"
+        }
+      }
+    }
+  },
+  {
+    "id": 2,
+    "name": "ivysaur",
+    "height": 10,
+    "weight": 130,
+    "types": [
+      {
+        "slot": 1,
+        "type": {
+          "name": "grass",
+          "url": ""
+        }
+      },
+      {
+        "slot": 2,
+        "type": {
+          "name": "poison",
+          "url": ""
+        }
+      }
+    ],
+    "stats": [
+      {
+        "base_stat": 60,
+        "effort": 0,
+        "stat": {
+          "name": "hp",
+          "url": ""
+        }
+      },
+      {
+        "base_stat": 62,
+        "effort": 0,
+        "stat": {
+          "name": "attack",
+          "url": ""
+        }
+      }
+    ],
+    "sprites": {
+      "other": {
+        "official-artwork": {
+          "front_default": "https://img.test/2.png"
+        }
+      }
+    }
+  },
+  {
+    "id": 25,
+    "name": "pikachu",
+    "height": 4,
+    "weight": 60,
+    "types": [
+      {
+        "slot": 1,
+        "type": {
+          "name": "electric",
+          "url": ""
+        }
+      }
+    ],
+    "stats": [
+      {
+        "base_stat": 35,
+        "effort": 0,
+        "stat": {
+          "name": "hp",
+          "url": ""
+        }
+      },
+      {
+        "base_stat": 55,
+        "effort": 0,
+        "stat": {
+          "name": "attack",
+          "url": ""
+        }
+      }
+    ],
+    "sprites": {
+      "other": {
+        "official-artwork": {
+          "front_default": "https://img.test/25.png"
+        }
+      }
+    }
+  }
+]

@@ -1,0 +1,276 @@
+* {
+  box-sizing: border-box;
+}
+
+body {
+  font-family: Arial, sans-serif;
+  margin: 0;
+  padding: 30px 20px;
+  background: #f4f6f8;
+  color: #252525;
+}
+
+/* ---------- List page ---------- */
+
+.container {
+  max-width: 1200px;
+  margin: 0 auto;
+}
+
+.page-title {
+  text-align: center;
+  font-size: 36px;
+  margin-bottom: 35px;
+  color: #e3350d;
+}
+
+.search-form {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  margin-bottom: 20px;
+}
+
+.search-form input {
+  width: 100%;
+  max-width: 340px;
+  padding: 12px 14px;
+  border: 1px solid #ccc;
+  border-radius: 8px;
+  font-size: 16px;
+}
+
+.search-form button {
+  background: #e3350d;
+  color: white;
+  border: none;
+  padding: 12px 24px;
+  border-radius: 8px;
+  font-size: 16px;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+.search-form button:hover {
+  background: #b92708;
+}
+
+.search-form button:disabled {
+  background: #aaa;
+  cursor: not-allowed;
+}
+
+.search-results {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-bottom: 20px;
+}
+
+.search-results .pokemon-card {
+  width: 190px;
+}
+
+.search-results [role="alert"] {
+  color: #d32f2f;
+}
+
+.pokemon-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 20px;
+}
+
+.pokemon-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 20px;
+  background: #fff;
+  border-radius: 14px;
+  text-decoration: none;
+  color: inherit;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+  transition: transform 0.2s, box-shadow 0.2s;
+}
+
+.pokemon-card:hover {
+  transform: translateY(-5px);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.12);
+}
+
+.pokemon-image {
+  width: 140px;
+  height: 140px;
+  object-fit: contain;
+  margin-bottom: 12px;
+}
+
+.pokemon-id {
+  color: #888;
+  font-size: 13px;
+  margin-bottom: 5px;
+}
+
+.pokemon-name {
+  font-size: 20px;
+  font-weight: bold;
+  text-transform: capitalize;
+}
+
+.load-more-container {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-top: 35px;
+}
+
+#load-more {
+  background: #e3350d;
+  color: white;
+  border: none;
+  padding: 14px 35px;
+  border-radius: 8px;
+  font-size: 16px;
+  font-weight: bold;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+#load-more:hover {
+  background: #b92708;
+}
+
+#load-more:disabled {
+  background: #aaa;
+  cursor: not-allowed;
+}
+
+#end-message {
+  color: #777;
+  margin-top: 10px;
+}
+
+#error-message {
+  color: #d32f2f;
+  margin-top: 10px;
+}
+
+@media (max-width: 480px) {
+  .pokemon-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .pokemon-card {
+    padding: 12px;
+  }
+
+  .pokemon-image {
+    width: 110px;
+    height: 110px;
+  }
+}
+
+/* ---------- Detail page ---------- */
+
+.detail {
+  max-width: 500px;
+  margin: 0 auto;
+  padding: 30px;
+  background: white;
+  border-radius: 16px;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
+}
+
+.detail-header {
+  text-align: center;
+  margin-bottom: 30px;
+}
+
+.detail-id {
+  color: #888;
+  font-size: 14px;
+}
+
+.detail-name {
+  margin: 8px 0;
+  font-size: 32px;
+  text-transform: capitalize;
+}
+
+.detail-image {
+  display: block;
+  width: 180px;
+  height: 240px;
+  margin: 0 auto;
+  object-fit: contain;
+}
+
+.pokemon-types {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 15px;
+}
+
+.type {
+  padding: 6px 14px;
+  border-radius: 20px;
+  background: #e5e7eb;
+  font-size: 13px;
+  text-transform: capitalize;
+}
+
+.detail h2 {
+  font-size: 18px;
+  margin-bottom: 15px;
+}
+
+.pokemon-info {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 15px;
+}
+
+.stat {
+  padding: 15px;
+  background: #f7f8fa;
+  border-radius: 10px;
+}
+
+.stat-label {
+  display: block;
+  color: #888;
+  font-size: 13px;
+  margin-bottom: 6px;
+  text-transform: capitalize;
+}
+
+.stat-value {
+  font-size: 20px;
+  font-weight: bold;
+}
+
+.back-link,
+.next-link,
+.prev-link {
+  display: block;
+  margin-top: 25px;
+  text-align: center;
+  color: #2563eb;
+  text-decoration: none;
+}
+
+.back-link:hover,
+.next-link:hover,
+.prev-link:hover {
+  text-decoration: underline;
+}
+
+.navigation {
+  display: flex;
+  justify-content: space-between;
+  gap: 15px;
+}

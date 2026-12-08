@@ -2,8 +2,8 @@ package handler
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
-	"html/template"
 	"log"
 	"net/http"
 	"strconv"
@@ -19,12 +19,7 @@ const (
 )
 
 type PokemonHandler struct {
-	Templates *template.Template
-	Service   *service.PokemonService
-}
-
-func (h *PokemonHandler) Index(w http.ResponseWriter, r *http.Request) {
-	http.Redirect(w, r, "/pokemon", http.StatusSeeOther)
+	Service *service.PokemonService
 }
 
 func (h *PokemonHandler) List(w http.ResponseWriter, r *http.Request) {
@@ -42,31 +37,7 @@ func (h *PokemonHandler) List(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := h.Templates.ExecuteTemplate(w, "index.html", pokemons); err != nil {
-		http.Error(w, "Could not render page", http.StatusInternalServerError)
-	}
-}
-
-func (h *PokemonHandler) ListJSON(w http.ResponseWriter, r *http.Request) {
-	log.Printf("Received request: %s %s", r.Method, r.URL.String())
-
-	limit, offset, err := parseListQueryParams(r)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
-		return
-	}
-
-	pokemons, err := h.Service.List(r.Context(), limit, offset)
-	if err != nil {
-		http.Error(w, "Could not retrieve Pokémon", http.StatusInternalServerError)
-		return
-	}
-
-	w.Header().Set("Content-Type", "application/json")
-
-	if err := json.NewEncoder(w).Encode(pokemons); err != nil {
-		log.Printf("Could not encode Pokémon: %v", err)
-	}
+	writeJSON(w, pokemons)
 }
 
 func parseListQueryParams(r *http.Request) (int, int, error) {
@@ -102,18 +73,18 @@ func (h *PokemonHandler) GetByID(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	pokemon, err := h.Service.GetByID(r.Context(), pokemonID)
+	p, err := h.Service.GetByID(r.Context(), pokemonID)
+	if errors.Is(err, pokemon.ErrNotFound) {
+		http.Error(w, "Pokémon not found", http.StatusNotFound)
+		return
+	}
 	if err != nil {
 		log.Printf("Error handling fetch: %s %s", err, r.URL.String())
 		http.Error(w, "Could not retrieve Pokémon", http.StatusInternalServerError)
 		return
 	}
 
-	err = h.Templates.ExecuteTemplate(w, "pokemon.html", pokemon)
-	if err != nil {
-		http.Error(w, "Could not render page", http.StatusInternalServerError)
-		return
-	}
+	writeJSON(w, p)
 }
 
 func (h *PokemonHandler) Search(w http.ResponseWriter, r *http.Request) {
@@ -124,37 +95,46 @@ func (h *PokemonHandler) Search(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	pokemon, err := h.Service.GetPokemonByName(r.Context(), name)
-	if err != nil {
+	p, err := h.Service.GetPokemonByName(r.Context(), name)
+	if errors.Is(err, pokemon.ErrNotFound) {
 		http.Error(w, "Pokemon not found", http.StatusNotFound)
 		return
 	}
-
-	w.Header().Set("Content-Type", "application/json")
-
-	if err := json.NewEncoder(w).Encode(pokemon); err != nil {
-		log.Printf("Could not encode Pokémon: %v", err)
+	if err != nil {
+		log.Printf("Error handling search: %s %s", err, r.URL.String())
+		http.Error(w, "Could not search Pokémon", http.StatusInternalServerError)
+		return
 	}
+
+	writeJSON(w, p)
 }
 
 func (h *PokemonHandler) Update(w http.ResponseWriter, r *http.Request) {
 	log.Printf("Received request: %s %s", r.Method, r.URL.String())
 
-	var pokemon pokemon.PokemonUpdateRequest
-	if err := json.NewDecoder(r.Body).Decode(&pokemon); err != nil {
+	var req pokemon.PokemonUpdateRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		http.Error(w, "Invalid request body", http.StatusBadRequest)
 		return
 	}
 
-	updatedPokemon, err := h.Service.Update(r.Context(), pokemon)
-
+	updatedPokemon, err := h.Service.Update(r.Context(), req)
+	if errors.Is(err, pokemon.ErrNotFound) {
+		http.Error(w, "Pokémon not found", http.StatusNotFound)
+		return
+	}
 	if err != nil {
 		http.Error(w, "Could not update Pokémon", http.StatusInternalServerError)
 		return
 	}
 
+	writeJSON(w, updatedPokemon)
+}
+
+func writeJSON(w http.ResponseWriter, v any) {
 	w.Header().Set("Content-Type", "application/json")
-	if err := json.NewEncoder(w).Encode(updatedPokemon); err != nil {
-		log.Printf("Could not encode Pokémon: %v", err)
+
+	if err := json.NewEncoder(w).Encode(v); err != nil {
+		log.Printf("Could not encode response: %v", err)
 	}
 }

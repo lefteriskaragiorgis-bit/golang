@@ -1,5 +1,10 @@
 package pokemon
 
+import "errors"
+
+// ErrNotFound is returned when a Pokémon does not exist.
+var ErrNotFound = errors.New("pokemon not found")
+
 type Pokemons struct {
 	Count    int               `json:"count"`
 	Next     string            `json:"next"`
@@ -24,8 +29,8 @@ type Pokemon struct {
 	Height      int    `json:"height"`
 	Weight      int    `json:"weight"`
 	Description string `json:"description,omitempty"`
-	NextID      int    `json:"-"`
-	PrevID      int    `json:"-"`
+	NextID      int    `json:"next_id"`
+	PrevID      int    `json:"prev_id"`
 
 	Types   []PokemonType  `json:"types"`
 	Stats   []PokemonStat  `json:"stats"`

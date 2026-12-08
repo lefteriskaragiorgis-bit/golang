@@ -34,31 +34,31 @@ func (s *PokemonService) GetByID(
 		return pokemon.Pokemon{}, err
 	}
 
-	p.NextID = id + 1
-	if id > 1 {
-		p.PrevID = id - 1
-	}
+	setNeighbours(p)
 	return *p, nil
+}
+
+// setNeighbours fills in the ids of the previous and next Pokémon.
+func setNeighbours(p *pokemon.Pokemon) {
+	p.NextID = p.ID + 1
+	if p.ID > 1 {
+		p.PrevID = p.ID - 1
+	}
 }
 
 func (s *PokemonService) GetPokemonByName(
 	ctx context.Context,
 	name string,
-) (pokemon.Pokemon, error) {
+) (pokemon.PokemonListItem, error) {
 	name = strings.ToLower(strings.TrimSpace(name))
 
 	if name == "" {
-		return pokemon.Pokemon{}, fmt.Errorf("pokemon name cannot be empty")
+		return pokemon.PokemonListItem{}, fmt.Errorf("pokemon name cannot be empty")
 	}
 
 	p, err := s.Repository.SearchPokemonByName(ctx, name)
 	if err != nil {
-		return pokemon.Pokemon{}, err
-	}
-
-	p.NextID = p.ID + 1
-	if p.ID > 1 {
-		p.PrevID = p.ID - 1
+		return pokemon.PokemonListItem{}, err
 	}
 
 	return *p, nil
@@ -81,5 +81,6 @@ func (s *PokemonService) Update(
 	}
 
 	fmt.Printf("Updated Pokémon %s in database\n", existingPokemon.Name)
+	setNeighbours(existingPokemon)
 	return existingPokemon, nil
 }

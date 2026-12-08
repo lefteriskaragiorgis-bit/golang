@@ -9,21 +9,40 @@ A Pokédex web application built with Go, using [PokéAPI](https://pokeapi.co/) 
 
 ## Run the application
 
-Start PostgreSQL:
+Create your `.env` from `.env-example` (set `DB_USER` and `DB_PASSWORD`), then start everything:
+
+```bash
+docker compose up --build
+```
+
+| Service  | URL                   | Notes                                              |
+| -------- | --------------------- | -------------------------------------------------- |
+| Frontend | http://localhost:8082 | React (Vite dev server), proxies `/api` to backend |
+| Backend  | http://localhost:8081 | Go JSON API                                        |
+| Postgres | localhost:`DB_PORT`   | `DB_PORT` from `.env`, default 5432                |
+
+The backend container applies migrations and seeds `data/pokemon.json` on every start (both are idempotent).
+
+### Without Docker for the apps
+
+Run only Postgres in Docker and the apps locally:
 
 ```bash
 docker compose up -d postgres
+go run ./cmd/migrate up
+go run ./cmd/seeder
+go run ./cmd/server          # http://localhost:8081
+cd frontend && npm install && npm run dev
 ```
 
-Start the web server:
+## API
 
-```bash
-go run ./cmd/server
-```
-
-The application will be available at:
-
-http://localhost:8080
+| Method | Path                         | Description                                   |
+| ------ | ---------------------------- | --------------------------------------------- |
+| GET    | `/api/pokemon?limit&offset`  | List Pokémon (default 20, max 100)            |
+| GET    | `/api/pokemon/{id}`          | Pokémon details, including `prev_id`/`next_id` |
+| GET    | `/api/pokemon/search?name=`  | Find a Pokémon by exact name                  |
+| PUT    | `/api/admin/pokemon`         | Update a description (auth not added yet)     |
 
 ## Database migrations
 
@@ -64,7 +83,7 @@ migrations/
 Import Pokémon data into the JSON file:
 
 ```bash
-go run ./cmd/import-pokemon
+go run ./cmd/importer
 ```
 
 ## Run tests
