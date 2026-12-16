@@ -35,6 +35,9 @@ services:
       DB_USER: ${DB_USER}
       DB_PASSWORD: ${DB_PASSWORD}
       DB_SSLMODE: disable
+      ADMIN_SETUP_TOKEN: ${ADMIN_SETUP_TOKEN:-}
+      WEBAUTHN_RP_ID: ${WEBAUTHN_RP_ID:-localhost}
+      WEBAUTHN_ORIGIN: ${WEBAUTHN_ORIGIN:-http://localhost:8082}
     volumes:
       - ./data:/app/data:ro
     ports:

@@ -2,10 +2,13 @@ import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 
 import { ApiError, getPokemon } from "../api";
+import { useAuth } from "../auth";
+import DescriptionEditor from "../components/DescriptionEditor";
 import type { Pokemon } from "../types";
 
 export default function PokemonDetail() {
   const { id = "" } = useParams();
+  const { admin } = useAuth();
   const [pokemon, setPokemon] = useState<Pokemon | null>(null);
   const [error, setError] = useState("");
 
@@ -80,6 +83,9 @@ export default function PokemonDetail() {
             <span className="stat-value">{pokemon.description}</span>
           </div>
         </div>
+      )}
+      {admin && (
+        <DescriptionEditor key={pokemon.id} pokemon={pokemon} onSaved={setPokemon} />
       )}
       <div className="pokemon-info">
         <div className="stat">

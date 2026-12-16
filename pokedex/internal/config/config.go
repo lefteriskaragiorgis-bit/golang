@@ -19,6 +19,12 @@ type Config struct {
 	DBUser     string
 	DBPassword string
 	DBSSLMode  string
+
+	// WebAuthn (passkeys). The origin must match the URL the browser uses.
+	WebAuthnRPID    string
+	WebAuthnRPName  string
+	WebAuthnOrigin  string
+	AdminSetupToken string
 }
 
 func Load() (*Config, error) {
@@ -42,6 +48,11 @@ func Load() (*Config, error) {
 		DBUser:     os.Getenv("DB_USER"),
 		DBPassword: os.Getenv("DB_PASSWORD"),
 		DBSSLMode:  os.Getenv("DB_SSLMODE"),
+
+		WebAuthnRPID:    getEnv("WEBAUTHN_RP_ID", "localhost"),
+		WebAuthnRPName:  getEnv("WEBAUTHN_RP_NAME", "Pokédex"),
+		WebAuthnOrigin:  getEnv("WEBAUTHN_ORIGIN", "http://localhost:8082"),
+		AdminSetupToken: os.Getenv("ADMIN_SETUP_TOKEN"),
 	}
 
 	if cfg.DBHost == "" ||
@@ -84,12 +95,7 @@ func (cfg *Config) DatabaseURL() string {
 }
 
 // ConnectDB opens a pgx connection pool and verifies connectivity.
-func ConnectDB(ctx context.Context) (*pgxpool.Pool, error) {
-	cfg, err := Load()
-	if err != nil {
-		return nil, err
-	}
-
+func (cfg *Config) ConnectDB(ctx context.Context) (*pgxpool.Pool, error) {
 	pool, err := pgxpool.New(ctx, cfg.DatabaseURL())
 	if err != nil {
 		return nil, err

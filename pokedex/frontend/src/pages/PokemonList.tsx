@@ -1,13 +1,17 @@
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 
+import { Link } from "react-router";
+
 import { listPokemon, searchPokemon } from "../api";
+import { useAuth } from "../auth";
 import PokemonCard from "../components/PokemonCard";
 import type { PokemonListItem } from "../types";
 
 const LIMIT = 20;
 
 export default function PokemonList() {
+  const { admin } = useAuth();
   const [pokemons, setPokemons] = useState<PokemonListItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [done, setDone] = useState(false);
@@ -103,6 +107,10 @@ export default function PokemonList() {
         {done && <p id="end-message">You've reached the end!</p>}
         {error && <p id="error-message">{error}</p>}
       </div>
+
+      <footer className="site-footer">
+        <Link to={admin ? "/admin" : "/login"}>{admin ? "Admin" : "Admin sign in"}</Link>
+      </footer>
     </div>
   );
 }

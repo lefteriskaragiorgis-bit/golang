@@ -107,6 +107,8 @@ func run(m *testing.M) int {
 		return 1
 	}
 
+	testDB = db
+
 	h := &PokemonHandler{
 		Service: &service.PokemonService{
 			Repository: &repository.PokemonRepository{DB: db},
@@ -118,7 +120,20 @@ func run(m *testing.M) int {
 	mux.HandleFunc("GET /api/pokemon", h.List)
 	mux.HandleFunc("GET /api/pokemon/search", h.Search)
 	mux.HandleFunc("GET /api/pokemon/{id}", h.GetByID)
-	mux.HandleFunc("PUT /api/admin/pokemon", h.Update)
+
+	auth, err := newTestAuthHandler(testSetupToken)
+	if err != nil {
+		log.Printf("could not create auth handler: %v", err)
+		return 1
+	}
+	testAuth = auth
+	mux.HandleFunc("POST /api/auth/register/begin", auth.BeginRegistration)
+	mux.HandleFunc("POST /api/auth/register/finish", auth.FinishRegistration)
+	mux.HandleFunc("POST /api/auth/login/begin", auth.BeginLogin)
+	mux.HandleFunc("POST /api/auth/login/finish", auth.FinishLogin)
+	mux.HandleFunc("POST /api/auth/logout", auth.Logout)
+	mux.HandleFunc("GET /api/auth/me", auth.RequireAdmin(auth.Me))
+	mux.HandleFunc("PUT /api/admin/pokemon", auth.RequireAdmin(h.Update))
 
 	testServer = httptest.NewServer(mux)
 	defer testServer.Close()
@@ -133,12 +148,16 @@ var client = &http.Client{
 	},
 }
 
-func do(t *testing.T, method, path, body string) (*http.Response, string) {
+func do(t *testing.T, method, path, body string, cookies ...*http.Cookie) (*http.Response, string) {
 	t.Helper()
 
 	req, err := http.NewRequest(method, testServer.URL+path, strings.NewReader(body))
 	if err != nil {
 		t.Fatalf("could not build request: %v", err)
+	}
+
+	for _, cookie := range cookies {
+		req.AddCookie(cookie)
 	}
 
 	resp, err := client.Do(req)
@@ -333,7 +352,7 @@ func TestUpdate(t *testing.T) {
 	const description = "Electric mouse pokémon"
 
 	resp, body := do(t, http.MethodPut, "/api/admin/pokemon",
-		fmt.Sprintf(`{"id": 25, "description": %q}`, description))
+		fmt.Sprintf(`{"id": 25, "description": %q}`, description), sessionCookie(t))
 
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("expected status %d, got %d: %s", http.StatusOK, resp.StatusCode, body)
@@ -355,14 +374,14 @@ func TestUpdate(t *testing.T) {
 }
 
 func TestUpdate_InvalidBody(t *testing.T) {
-	resp, _ := do(t, http.MethodPut, "/api/admin/pokemon", "not json")
+	resp, _ := do(t, http.MethodPut, "/api/admin/pokemon", "not json", sessionCookie(t))
 	if resp.StatusCode != http.StatusBadRequest {
 		t.Errorf("expected status %d, got %d", http.StatusBadRequest, resp.StatusCode)
 	}
 }
 
 func TestUpdate_NotFound(t *testing.T) {
-	resp, _ := do(t, http.MethodPut, "/api/admin/pokemon", `{"id": 999, "description": "x"}`)
+	resp, _ := do(t, http.MethodPut, "/api/admin/pokemon", `{"id": 999, "description": "x"}`, sessionCookie(t))
 	if resp.StatusCode != http.StatusNotFound {
 		t.Errorf("expected status %d, got %d", http.StatusNotFound, resp.StatusCode)
 	}

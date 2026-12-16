@@ -274,3 +274,109 @@ body {
   justify-content: space-between;
   gap: 15px;
 }
+
+/* ---------- Auth ---------- */
+
+.auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.auth-form input {
+  padding: 12px 14px;
+  border: 1px solid #ccc;
+  border-radius: 8px;
+  font-size: 16px;
+}
+
+.auth-form button {
+  background: #e3350d;
+  color: white;
+  border: none;
+  padding: 12px 24px;
+  border-radius: 8px;
+  font-size: 16px;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+.auth-form button:hover {
+  background: #b92708;
+}
+
+.auth-form button:disabled {
+  background: #aaa;
+  cursor: not-allowed;
+}
+
+.auth-form [role="alert"] {
+  color: #d32f2f;
+}
+
+.auth-form button.secondary,
+.description-form button.secondary {
+  background: #e5e7eb;
+  color: #252525;
+}
+
+.auth-form button.secondary:hover,
+.description-form button.secondary:hover {
+  background: #d1d5db;
+}
+
+/* ---------- Description editing ---------- */
+
+.edit-button,
+.description-form button {
+  background: #e3350d;
+  color: white;
+  border: none;
+  padding: 8px 16px;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+.edit-button {
+  margin-bottom: 15px;
+}
+
+.description-form {
+  margin-bottom: 15px;
+}
+
+.description-form textarea {
+  width: 100%;
+  padding: 10px;
+  border: 1px solid #ccc;
+  border-radius: 8px;
+  font: inherit;
+  resize: vertical;
+}
+
+.description-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.description-form [role="alert"] {
+  color: #d32f2f;
+}
+
+.description-form button:disabled {
+  background: #aaa;
+  cursor: not-allowed;
+}
+
+.site-footer {
+  margin-top: 40px;
+  text-align: center;
+  font-size: 13px;
+}
+
+.site-footer a {
+  color: #888;
+}

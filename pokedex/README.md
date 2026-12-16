@@ -42,7 +42,23 @@ cd frontend && npm install && npm run dev
 | GET    | `/api/pokemon?limit&offset`  | List Pokémon (default 20, max 100)            |
 | GET    | `/api/pokemon/{id}`          | Pokémon details, including `prev_id`/`next_id` |
 | GET    | `/api/pokemon/search?name=`  | Find a Pokémon by exact name                  |
-| PUT    | `/api/admin/pokemon`         | Update a description (auth not added yet)     |
+| PUT    | `/api/admin/pokemon`         | Update a description (admin session required) |
+| POST   | `/api/auth/register/begin`, `/finish` | Create a passkey (setup token, or a logged-in admin) |
+| POST   | `/api/auth/login/begin`, `/finish`    | Sign in with a passkey, sets the session cookie |
+| POST   | `/api/auth/logout`           | End the session                               |
+| GET    | `/api/auth/me`               | The logged-in admin, or 401                   |
+
+## Admin and passkeys
+
+Admins sign in with passkeys (WebAuthn). There are no passwords.
+
+1. Set `ADMIN_SETUP_TOKEN` in `.env` (see `.env-example`) and restart the backend.
+2. Open http://localhost:8082/register, enter the token and create your passkey. This only works while no admin exists.
+3. Sign in at http://localhost:8082/login. Open a Pokémon to edit its description, and use `/admin` to add more passkeys (e.g. a phone as backup).
+
+Always use `http://localhost:8082`: passkeys are bound to the origin, set by `WEBAUTHN_RP_ID` and `WEBAUTHN_ORIGIN`.
+
+How it all works: see [PASSKEYS.md](PASSKEYS.md).
 
 ## Database migrations
 
@@ -121,6 +137,3 @@ docker compose down -v
 ```
 
 **Warning:** The last command permanently deletes your local PostgreSQL data.
-
-
-TODO: make sure to add Auth for the admin endpoints to update pokemons
