@@ -3,30 +3,37 @@ package handler
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"os"
 	"strings"
 	"testing"
-	"time"
 
+	"github.com/go-webauthn/webauthn/webauthn"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/ory/dockertest/v3"
-	"github.com/ory/dockertest/v3/docker"
 
-	"github.com/lefteriskaragiorgis-bit/golang/internal/migrate"
+	"github.com/lefteriskaragiorgis-bit/golang/internal/admin"
+	"github.com/lefteriskaragiorgis-bit/golang/internal/auth"
 	"github.com/lefteriskaragiorgis-bit/golang/internal/pokemon"
 	"github.com/lefteriskaragiorgis-bit/golang/internal/repository"
 	"github.com/lefteriskaragiorgis-bit/golang/internal/seeder"
 	"github.com/lefteriskaragiorgis-bit/golang/internal/service"
+	"github.com/lefteriskaragiorgis-bit/golang/internal/testutil"
 )
 
-// testServer serves the handler backed by a real Postgres started in TestMain.
-var testServer *httptest.Server
+var (
+	// testServer serves the handler backed by a real Postgres started in TestMain.
+	testServer *httptest.Server
+	// testDB is the database started in TestMain.
+	testDB *pgxpool.Pool
+	// testAuthService starts the login sessions the update tests need.
+	testAuthService *auth.Service
+)
 
 func TestMain(m *testing.M) {
 	os.Exit(run(m))
@@ -35,72 +42,12 @@ func TestMain(m *testing.M) {
 func run(m *testing.M) int {
 	ctx := context.Background()
 
-	pool, err := dockertest.NewPool("")
+	db, stop, err := testutil.StartPostgres(ctx, "../../migrations")
 	if err != nil {
-		log.Printf("could not construct dockertest pool: %v", err)
+		log.Print(err)
 		return 1
 	}
-	if err := pool.Client.Ping(); err != nil {
-		log.Printf("could not connect to docker: %v", err)
-		return 1
-	}
-
-	resource, err := pool.RunWithOptions(&dockertest.RunOptions{
-		Repository: "postgres",
-		Tag:        "18-alpine",
-		Env: []string{
-			"POSTGRES_USER=test",
-			"POSTGRES_PASSWORD=test",
-			"POSTGRES_DB=pokedex_test",
-		},
-	}, func(hc *docker.HostConfig) {
-		hc.AutoRemove = true
-		hc.RestartPolicy = docker.RestartPolicy{Name: "no"}
-	})
-	if err != nil {
-		log.Printf("could not start postgres: %v", err)
-		return 1
-	}
-	defer func() {
-		if err := pool.Purge(resource); err != nil {
-			log.Printf("could not purge postgres container: %v", err)
-		}
-	}()
-
-	// Kill the container even if the tests hang.
-	_ = resource.Expire(120)
-
-	dsn := (&url.URL{
-		Scheme:   "postgres",
-		User:     url.UserPassword("test", "test"),
-		Host:     resource.GetHostPort("5432/tcp"),
-		Path:     "pokedex_test",
-		RawQuery: "sslmode=disable",
-	}).String()
-
-	var db *pgxpool.Pool
-	pool.MaxWait = 60 * time.Second
-	if err := pool.Retry(func() error {
-		p, err := pgxpool.New(ctx, dsn)
-		if err != nil {
-			return err
-		}
-		if err := p.Ping(ctx); err != nil {
-			p.Close()
-			return err
-		}
-		db = p
-		return nil
-	}); err != nil {
-		log.Printf("could not connect to postgres: %v", err)
-		return 1
-	}
-	defer db.Close()
-
-	if err := migrate.NewMigrationRunner(db, "../../migrations").Up(ctx); err != nil {
-		log.Printf("could not run migrations: %v", err)
-		return 1
-	}
+	defer stop()
 
 	if err := seeder.NewPokemonSeeder(db).SeedPokemon(ctx, "testdata/pokemon.json"); err != nil {
 		log.Printf("could not seed database: %v", err)
@@ -115,30 +62,68 @@ func run(m *testing.M) int {
 		},
 	}
 
+	wa, err := webauthn.New(&webauthn.Config{
+		RPID:          "localhost",
+		RPDisplayName: "Pokédex test",
+		RPOrigins:     []string{"http://localhost:8082"},
+	})
+	if err != nil {
+		log.Printf("could not create webauthn: %v", err)
+		return 1
+	}
+	testAuthService = auth.NewService(
+		wa,
+		&repository.AdminRepository{DB: db},
+		&repository.SessionRepository{DB: db},
+		"",
+	)
+	authHandler := auth.NewHandler(testAuthService, false)
+
 	// Mirrors the routes registered in cmd/server/main.go.
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/pokemon", h.List)
 	mux.HandleFunc("GET /api/pokemon/search", h.Search)
 	mux.HandleFunc("GET /api/pokemon/{id}", h.GetByID)
-
-	auth, err := newTestAuthHandler(testSetupToken)
-	if err != nil {
-		log.Printf("could not create auth handler: %v", err)
-		return 1
-	}
-	testAuth = auth
-	mux.HandleFunc("POST /api/auth/register/begin", auth.BeginRegistration)
-	mux.HandleFunc("POST /api/auth/register/finish", auth.FinishRegistration)
-	mux.HandleFunc("POST /api/auth/login/begin", auth.BeginLogin)
-	mux.HandleFunc("POST /api/auth/login/finish", auth.FinishLogin)
-	mux.HandleFunc("POST /api/auth/logout", auth.Logout)
-	mux.HandleFunc("GET /api/auth/me", auth.RequireAdmin(auth.Me))
-	mux.HandleFunc("PUT /api/admin/pokemon", auth.RequireAdmin(h.Update))
+	mux.HandleFunc("PUT /api/admin/pokemon", authHandler.RequireAdmin(h.Update))
 
 	testServer = httptest.NewServer(mux)
 	defer testServer.Close()
 
 	return m.Run()
+}
+
+// ensureTestAdmin creates the admin (with a fake passkey) if it does not exist yet.
+func ensureTestAdmin(t *testing.T) int64 {
+	t.Helper()
+
+	ctx := context.Background()
+	var id int64
+
+	err := testDB.QueryRow(ctx, `SELECT id FROM admins WHERE username = $1`, admin.Username).Scan(&id)
+	if err == nil {
+		return id
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		t.Fatalf("could not look up admin: %v", err)
+	}
+
+	a := &admin.Admin{Username: admin.Username, Handle: []byte("handle")}
+	err = (&repository.AdminRepository{DB: testDB}).Create(ctx, a, &webauthn.Credential{ID: []byte("credential")})
+	if err != nil {
+		t.Fatalf("could not create admin: %v", err)
+	}
+	return a.ID
+}
+
+// sessionCookie logs the test admin in and returns the session cookie.
+func sessionCookie(t *testing.T) *http.Cookie {
+	t.Helper()
+
+	token, _, err := testAuthService.StartSession(context.Background(), ensureTestAdmin(t))
+	if err != nil {
+		t.Fatalf("could not start session: %v", err)
+	}
+	return &http.Cookie{Name: auth.SessionCookieName, Value: token}
 }
 
 // client does not follow redirects so they can be asserted on.

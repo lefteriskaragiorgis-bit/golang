@@ -7,6 +7,7 @@ import (
 
 	"github.com/go-webauthn/webauthn/webauthn"
 
+	"github.com/lefteriskaragiorgis-bit/golang/internal/auth"
 	"github.com/lefteriskaragiorgis-bit/golang/internal/config"
 	"github.com/lefteriskaragiorgis-bit/golang/internal/handler"
 	"github.com/lefteriskaragiorgis-bit/golang/internal/repository"
@@ -39,7 +40,7 @@ func main() {
 	sessionRepository := &repository.SessionRepository{DB: db}
 
 	pokemonService := &service.PokemonService{Repository: pokemonRepository}
-	authService := service.NewAuthService(
+	authService := auth.NewService(
 		webAuthn,
 		adminRepository,
 		sessionRepository,
@@ -47,10 +48,7 @@ func main() {
 	)
 
 	pokemonHandler := &handler.PokemonHandler{Service: pokemonService}
-	authHandler := &handler.AuthHandler{
-		Service:       authService,
-		SecureCookies: cfg.AppEnv == "production",
-	}
+	authHandler := auth.NewHandler(authService, cfg.AppEnv == "production")
 
 	mux := http.NewServeMux()
 
@@ -58,14 +56,7 @@ func main() {
 	mux.HandleFunc("GET /api/pokemon/search", pokemonHandler.Search)
 	mux.HandleFunc("GET /api/pokemon/{id}", pokemonHandler.GetByID)
 
-	// mux.Handle("/api/auth", http.StripPrefix("/api/auth", auth.Handler))
-	
-	mux.HandleFunc("POST /api/auth/register/begin", authHandler.BeginRegistration)
-	mux.HandleFunc("POST /api/auth/register/finish", authHandler.FinishRegistration)
-	mux.HandleFunc("POST /api/auth/login/begin", authHandler.BeginLogin)
-	mux.HandleFunc("POST /api/auth/login/finish", authHandler.FinishLogin)
-	mux.HandleFunc("POST /api/auth/logout", authHandler.Logout)
-	mux.HandleFunc("GET /api/auth/me", authHandler.RequireAdmin(authHandler.Me))
+	mux.Handle("/api/auth/", http.StripPrefix("/api/auth", authHandler))
 
 	// Everything under /api/admin needs a login session.
 	mux.HandleFunc("PUT /api/admin/pokemon", authHandler.RequireAdmin(pokemonHandler.Update))

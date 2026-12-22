@@ -73,6 +73,9 @@ type PokeAPIPokemonSprites struct {
 			FrontDefault string `json:"front_default"`
 		} `json:"official-artwork"`
 	} `json:"other"`
+	ArtworkPixelated      []byte `json:"artwork_pixelated,omitempty"` // 32x32 PNG, base64 in JSON
+	OriginalArtworkWidth  int    `json:"original_artwork_width,omitempty"`
+	OriginalArtworkHeight int    `json:"original_artwork_height,omitempty"`
 }
 
 func NewAPIClient() *APIClient {

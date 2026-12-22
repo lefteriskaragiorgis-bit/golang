@@ -382,7 +382,7 @@ sequenceDiagram
 - The cookie value is 32 random bytes. The database stores only its **SHA-256 hash**, so a leaked table can't be used to log in.
 - `HttpOnly`: JavaScript cannot read it. `SameSite=Lax`: not sent on cross-site POST/PUT. `Secure` (HTTPS only) turns on with `APP_ENV=production`.
 - Lasts 24 hours, or until `POST /api/auth/logout` deletes the row.
-- The `RequireAdmin` middleware (`internal/handler/auth.go`) is what protects `PUT /api/admin/pokemon`. The React guards only hide buttons.
+- The `RequireAdmin` middleware (`internal/auth/middleware.go`) is what protects `PUT /api/admin/pokemon`. The React guards only hide buttons.
 - React asks `GET /api/auth/me` on page load to find out who is logged in (it can't read the cookie).
 
 ## 8. What is stored
@@ -428,14 +428,16 @@ At each login the JSON is re-saved so changes to the counter and flags are kept.
 | What | File |
 |---|---|
 | Routes | `cmd/server/main.go` |
-| HTTP handlers, cookies, `RequireAdmin` | `internal/handler/auth.go` |
-| Ceremony logic, sessions | `internal/service/auth_service.go` |
-| Remembered challenges (memory, 5 min) | `internal/service/challenge_store.go` |
+| HTTP handlers and the `/api/auth` routes | `internal/auth/handler.go` |
+| `RequireAdmin` middleware | `internal/auth/middleware.go` |
+| Cookies, error mapping | `internal/auth/helpers.go` |
+| Ceremony logic, sessions | `internal/auth/service.go` |
+| Remembered challenges (memory, 5 min) | `internal/auth/challenge_store.go` |
 | SQL | `internal/repository/admin_repository.go`, `session_repository.go` |
 | Browser side of the ceremonies | `frontend/src/api.ts` (`registerPasskey`, `loginWithPasskey`) |
 | Login state and guard | `frontend/src/auth.tsx`, `components/RequireAdmin.tsx` |
 | Pages | `pages/Register.tsx`, `Login.tsx`, `Admin.tsx`, `components/DescriptionEditor.tsx` |
-| Tests (failure paths) | `internal/handler/auth_test.go` |
+| Tests (failure paths) | `internal/auth/handler_test.go` |
 
 **Config**
 

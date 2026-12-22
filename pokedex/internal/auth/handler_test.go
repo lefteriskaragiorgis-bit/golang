@@ -1,12 +1,14 @@
-package handler
+package auth
 
 import (
 	"context"
 	"encoding/json"
 	"errors"
 	"io"
+	"log"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 
@@ -16,7 +18,7 @@ import (
 
 	"github.com/lefteriskaragiorgis-bit/golang/internal/admin"
 	"github.com/lefteriskaragiorgis-bit/golang/internal/repository"
-	"github.com/lefteriskaragiorgis-bit/golang/internal/service"
+	"github.com/lefteriskaragiorgis-bit/golang/internal/testutil"
 )
 
 const testSetupToken = "test-setup-token"
@@ -24,11 +26,47 @@ const testSetupToken = "test-setup-token"
 var (
 	// testDB is the database started in TestMain.
 	testDB *pgxpool.Pool
-	// testAuth is the auth handler served by testServer.
-	testAuth *AuthHandler
+	// testHandler is the auth handler served by testServer.
+	testHandler *Handler
+	// testServer serves testHandler under /api/auth, plus a protected route.
+	testServer *httptest.Server
 )
 
-func newTestAuthHandler(setupToken string) (*AuthHandler, error) {
+func TestMain(m *testing.M) {
+	os.Exit(run(m))
+}
+
+func run(m *testing.M) int {
+	ctx := context.Background()
+
+	db, stop, err := testutil.StartPostgres(ctx, "../../migrations")
+	if err != nil {
+		log.Print(err)
+		return 1
+	}
+	defer stop()
+	testDB = db
+
+	testHandler, err = newTestHandler(testSetupToken)
+	if err != nil {
+		log.Printf("could not create auth handler: %v", err)
+		return 1
+	}
+
+	// Mirrors the routes registered in cmd/server/main.go.
+	mux := http.NewServeMux()
+	mux.Handle("/api/auth/", http.StripPrefix("/api/auth", testHandler))
+	mux.HandleFunc("GET /api/protected", testHandler.RequireAdmin(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+
+	testServer = httptest.NewServer(mux)
+	defer testServer.Close()
+
+	return m.Run()
+}
+
+func newTestHandler(setupToken string) (*Handler, error) {
 	wa, err := webauthn.New(&webauthn.Config{
 		RPID:          "localhost",
 		RPDisplayName: "Pokédex test",
@@ -38,14 +76,25 @@ func newTestAuthHandler(setupToken string) (*AuthHandler, error) {
 		return nil, err
 	}
 
-	return &AuthHandler{
-		Service: service.NewAuthService(
-			wa,
-			&repository.AdminRepository{DB: testDB},
-			&repository.SessionRepository{DB: testDB},
-			setupToken,
-		),
-	}, nil
+	return NewHandler(NewService(
+		wa,
+		&repository.AdminRepository{DB: testDB},
+		&repository.SessionRepository{DB: testDB},
+		setupToken,
+	), false), nil
+}
+
+// client does not follow redirects so they can be asserted on.
+var client = &http.Client{
+	CheckRedirect: func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	},
+}
+
+// do sends a request to testServer with optional cookies.
+func do(t *testing.T, method, path, body string, cookies ...*http.Cookie) (*http.Response, string) {
+	t.Helper()
+	return send(t, method, testServer.URL+path, body, nil, cookies...)
 }
 
 // ensureTestAdmin creates the admin (with a fake passkey) if it does not exist yet.
@@ -75,11 +124,11 @@ func ensureTestAdmin(t *testing.T) int64 {
 func sessionCookie(t *testing.T) *http.Cookie {
 	t.Helper()
 
-	token, _, err := testAuth.Service.StartSession(context.Background(), ensureTestAdmin(t))
+	token, _, err := testHandler.Service.StartSession(context.Background(), ensureTestAdmin(t))
 	if err != nil {
 		t.Fatalf("could not start session: %v", err)
 	}
-	return &http.Cookie{Name: sessionCookieName, Value: token}
+	return &http.Cookie{Name: SessionCookieName, Value: token}
 }
 
 // post sends a POST to the given server with optional headers and cookies.
@@ -90,8 +139,18 @@ func post(
 	cookies ...*http.Cookie,
 ) (*http.Response, string) {
 	t.Helper()
+	return send(t, http.MethodPost, baseURL+path, body, headers, cookies...)
+}
 
-	req, err := http.NewRequest(http.MethodPost, baseURL+path, strings.NewReader(body))
+func send(
+	t *testing.T,
+	method, url, body string,
+	headers map[string]string,
+	cookies ...*http.Cookie,
+) (*http.Response, string) {
+	t.Helper()
+
+	req, err := http.NewRequest(method, url, strings.NewReader(body))
 	if err != nil {
 		t.Fatalf("could not build request: %v", err)
 	}
@@ -190,17 +249,15 @@ func TestRegistrationBegin(t *testing.T) {
 }
 
 func TestRegistrationBegin_Disabled(t *testing.T) {
-	h, err := newTestAuthHandler("")
+	h, err := newTestHandler("")
 	if err != nil {
 		t.Fatal(err)
 	}
-	mux := http.NewServeMux()
-	mux.HandleFunc("POST /api/auth/register/begin", h.BeginRegistration)
-	server := httptest.NewServer(mux)
+	server := httptest.NewServer(h)
 	defer server.Close()
 
 	// With no ADMIN_SETUP_TOKEN configured, even an empty token must not work.
-	resp, _ := post(t, server.URL, "/api/auth/register/begin", "",
+	resp, _ := post(t, server.URL, "/register/begin", "",
 		map[string]string{setupTokenHeader: ""})
 	if resp.StatusCode != http.StatusForbidden {
 		t.Errorf("expected status %d, got %d", http.StatusForbidden, resp.StatusCode)
@@ -318,7 +375,7 @@ func TestLoginFinish(t *testing.T) {
 			t.Errorf("expected status %d, got %d", http.StatusUnauthorized, resp.StatusCode)
 		}
 		for _, c := range resp.Cookies() {
-			if c.Name == sessionCookieName && c.Value != "" {
+			if c.Name == SessionCookieName && c.Value != "" {
 				t.Errorf("a failed login must not set a session")
 			}
 		}
@@ -326,16 +383,16 @@ func TestLoginFinish(t *testing.T) {
 }
 
 func TestAdminEndpointsRequireSession(t *testing.T) {
-	t.Run("update without a session", func(t *testing.T) {
-		resp, _ := do(t, http.MethodPut, "/api/admin/pokemon", `{"id": 25, "description": "x"}`)
+	t.Run("protected route without a session", func(t *testing.T) {
+		resp, _ := do(t, http.MethodGet, "/api/protected", "")
 		if resp.StatusCode != http.StatusUnauthorized {
 			t.Errorf("expected status %d, got %d", http.StatusUnauthorized, resp.StatusCode)
 		}
 	})
 
-	t.Run("update with an invalid session", func(t *testing.T) {
-		resp, _ := do(t, http.MethodPut, "/api/admin/pokemon", `{"id": 25, "description": "x"}`,
-			&http.Cookie{Name: sessionCookieName, Value: "made-up"})
+	t.Run("protected route with an invalid session", func(t *testing.T) {
+		resp, _ := do(t, http.MethodGet, "/api/protected", "",
+			&http.Cookie{Name: SessionCookieName, Value: "made-up"})
 		if resp.StatusCode != http.StatusUnauthorized {
 			t.Errorf("expected status %d, got %d", http.StatusUnauthorized, resp.StatusCode)
 		}

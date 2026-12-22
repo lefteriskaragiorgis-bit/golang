@@ -1,4 +1,4 @@
-package service
+package auth
 
 import (
 	"context"
@@ -36,7 +36,7 @@ var (
 	ErrUnauthenticated = errors.New("authentication required")
 )
 
-type AuthService struct {
+type Service struct {
 	WebAuthn   *webauthn.WebAuthn
 	Admins     *repository.AdminRepository
 	Sessions   *repository.SessionRepository
@@ -45,13 +45,13 @@ type AuthService struct {
 	challenges *challengeStore
 }
 
-func NewAuthService(
+func NewService(
 	wa *webauthn.WebAuthn,
 	admins *repository.AdminRepository,
 	sessions *repository.SessionRepository,
 	setupToken string,
-) *AuthService {
-	return &AuthService{
+) *Service {
+	return &Service{
 		WebAuthn:   wa,
 		Admins:     admins,
 		Sessions:   sessions,
@@ -59,8 +59,6 @@ func NewAuthService(
 		challenges: newChallengeStore(),
 	}
 }
-
-// ---------- Registration ----------
 
 // BeginRegistration starts creating a passkey. It returns the options for the
 // browser and the id that links this call to FinishRegistration.
@@ -70,7 +68,7 @@ func NewAuthService(
 //     only works while no admin exists.
 //   - current != nil: a logged-in admin adding another passkey (e.g. a phone
 //     as a backup for the laptop).
-func (s *AuthService) BeginRegistration(
+func (s *Service) BeginRegistration(
 	ctx context.Context,
 	setupToken string,
 	current *admin.Admin,
@@ -139,7 +137,7 @@ func (s *AuthService) BeginRegistration(
 
 // FinishRegistration verifies the authenticator's response (the request body)
 // and stores the passkey: as a new admin, or added to the existing one.
-func (s *AuthService) FinishRegistration(
+func (s *Service) FinishRegistration(
 	ctx context.Context,
 	challengeID string,
 	r *http.Request,
@@ -175,11 +173,9 @@ func (s *AuthService) FinishRegistration(
 	return s.Admins.AddCredential(ctx, user.ID, credential)
 }
 
-// ---------- Login ----------
-
 // BeginLogin starts a passkey login. No username is needed: the browser shows
 // the passkeys it has for this site and the user picks one.
-func (s *AuthService) BeginLogin() (*protocol.CredentialAssertion, string, error) {
+func (s *Service) BeginLogin() (*protocol.CredentialAssertion, string, error) {
 	options, session, err := s.WebAuthn.BeginDiscoverableLogin(
 		webauthn.WithUserVerification(protocol.VerificationRequired),
 	)
@@ -197,7 +193,7 @@ func (s *AuthService) BeginLogin() (*protocol.CredentialAssertion, string, error
 
 // FinishLogin verifies the signed challenge (the request body). On success it
 // starts a session and returns its token.
-func (s *AuthService) FinishLogin(
+func (s *Service) FinishLogin(
 	ctx context.Context,
 	challengeID string,
 	r *http.Request,
@@ -235,12 +231,10 @@ func (s *AuthService) FinishLogin(
 	return s.StartSession(ctx, user.ID)
 }
 
-// ---------- Sessions ----------
-
 // StartSession creates a login session for the admin. The returned token goes
 // into a cookie; only its hash is stored, so a database leak does not expose
 // usable sessions.
-func (s *AuthService) StartSession(
+func (s *Service) StartSession(
 	ctx context.Context,
 	adminID int64,
 ) (token string, expiresAt time.Time, err error) {
@@ -259,7 +253,7 @@ func (s *AuthService) StartSession(
 }
 
 // Authenticate returns the admin who owns the session token.
-func (s *AuthService) Authenticate(ctx context.Context, token string) (*admin.Admin, error) {
+func (s *Service) Authenticate(ctx context.Context, token string) (*admin.Admin, error) {
 	if token == "" {
 		return nil, ErrUnauthenticated
 	}
@@ -272,7 +266,7 @@ func (s *AuthService) Authenticate(ctx context.Context, token string) (*admin.Ad
 }
 
 // Logout ends the session. Unknown tokens are ignored.
-func (s *AuthService) Logout(ctx context.Context, token string) error {
+func (s *Service) Logout(ctx context.Context, token string) error {
 	if token == "" {
 		return nil
 	}
